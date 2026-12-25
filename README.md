@@ -7,7 +7,7 @@
 
 Twinge is a digital twin that finds hardware faults. It learns how hot your machine should run for the work it is doing, notices when reality drifts away, and names the likely cause: blocked vents, dried thermal paste, a stopped fan, a memory leak, a failing drive.
 
-[**Open the live demo**](https://claude.ai/artifact/DATezYvYqxtZm4ivyn7qHL) on any phone, tablet, laptop or PC. Nothing to install.
+[**Open Twinge at twinge-app.vercel.app**](https://twinge-app.vercel.app/) on any phone, tablet, laptop or PC. Nothing to install.
 
 ![Twinge finding blocked vents on a simulated laptop: both chips run about 15 °C above what their load explains](docs/blocked-vents.png)
 
@@ -22,8 +22,6 @@ Twinge is a digital twin that finds hardware faults. It learns how hot your mach
 | GPU and CPU both hotter than their load explains | Air is not moving: vents, dust or fans |
 | Only one chip hotter than its load explains | That chip's paste or heatsink |
 | Everything warmer by the same amount, even at idle | A warm room, no repair needed |
-
-**Try it now: [twinge-app.vercel.app](https://twinge-app.vercel.app/)**, on any phone, tablet, laptop, PC or TV.
 
 ## Two ways to use it
 
