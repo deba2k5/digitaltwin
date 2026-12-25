@@ -1,4 +1,4 @@
-# Device digital twin
+TWINGE
 
 A fault finder and digital twin for the device in front of you, in two parts:
 
