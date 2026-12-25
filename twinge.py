@@ -7,7 +7,7 @@ from engine import Engine
 from simulate import SimLaptop, FAULTS
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
-TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2"}
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".woff2": "font/woff2"}
 
 
 def clean(o):

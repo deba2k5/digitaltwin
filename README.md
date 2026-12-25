@@ -1,4 +1,7 @@
-# TWINGE
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+  <img src="docs/logo-light.svg" alt="TWINGE" width="380">
+</picture>
 
 **Feel the fault before it fails.**
 
