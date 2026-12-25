@@ -23,6 +23,8 @@ Twinge is a digital twin that finds hardware faults. It learns how hot your mach
 | Only one chip hotter than its load explains | That chip's paste or heatsink |
 | Everything warmer by the same amount, even at idle | A warm room, no repair needed |
 
+**Try it now: [twinge-app.vercel.app](https://twinge-app.vercel.app/)**, on any phone, tablet, laptop, PC or TV.
+
 ## Two ways to use it
 
 | | Website | Agent |
