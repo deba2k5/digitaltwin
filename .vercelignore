@@ -3,3 +3,4 @@ tools
 requirements.txt
 start.*
 docs
+supabase

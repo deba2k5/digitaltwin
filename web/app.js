@@ -3,6 +3,7 @@
 import { identify, scan } from './scan.js';
 import { screenTest, touchTest, fanTest } from './checks.js';
 import { COMMAND, read } from './hardware.js';
+import { CLOUD, PENDING } from './cloud.js';
 const $ = i => document.getElementById(i);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const n0 = (v, u = '') => v == null ? 'not reported' : Math.round(v).toLocaleString('en') + u;
@@ -96,7 +97,9 @@ function specLine(cfg) {
   const gpu = get('Graphics', 'Monitored GPU', 'GPU this browser uses'), vm = get('Graphics', 'Memory'), ram = get('Memory', 'Installed'), th = get('Processor', 'Threads');
   setHTML($('spec'), [gpu && gpu + (vm ? `, ${vm}` : ''), get('Processor', 'CPU') || (th && `${th} threads`), ram && `${ram} memory`, get('System', 'System') || get('Computer', 'System')].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join(''));
 }
+let shown = null;
 function showConfig(cfg, note = '') {
+  if (cfg) shown = cfg;
   $('ptabs').hidden = !cfg || !!busy; if (busy) pane('h');
   if (cfg) setHTML($('config'), `${cfg.groups.map(([g, rows]) => `<div class="g"><h3>${esc(g)}</h3><dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>`).join('')}${note}`);
 }
@@ -161,7 +164,7 @@ function showResults() {
   gauge(done ? n('ok') / done * 100 : 0, `${n('ok')}/${done}`, 'passed', bad ? 'var(--hot)' : note ? 'var(--warn)' : 'var(--ok)');
   const li = r => `<li>${ICON[r.status].replace('class="i"', `class="i ${r.status === 'note' ? 'noted' : r.status}"`)}<b>${esc(r.name)}</b><span class="${r.status === 'note' ? 'noted' : r.status}">${WORD[r.status]}</span><p>${esc(r.text)}</p>${r.fix ? `<p class="fix">${esc(r.fix)}</p>` : ''}</li>`;
   const groups = [['Needs attention', results.filter(r => r.status === 'bad').concat(results.filter(r => r.status === 'note'))], ['Passed', results.filter(r => r.status === 'ok')], ['Not checked', results.filter(r => r.status === 'unknown')]];
-  setHTML($('scanlist'), groups.filter(g => g[1].length).map(([h, rs], i) => i ? `<details ${i === 1 && !bad && !note ? 'open' : ''}><summary>${h} (${rs.length})</summary><ul>${rs.map(li).join('')}</ul></details>` : h === 'Needs attention' ? `<div class="attn${bad ? ' red' : ''}"><h3>${h}</h3><ul>${rs.map(li).join('')}</ul></div>` : `<details open><summary>${h} (${rs.length})</summary><ul>${rs.map(li).join('')}</ul></details>`).join('')); $('hw').hidden = live || !/^Windows/.test(id.device) || pocket() || !results.some(r => r.name === NEEDS); $('scan').hidden = false; document.querySelector('aside').scrollTop = 0;
+  setHTML($('scanlist'), groups.filter(g => g[1].length).map(([h, rs], i) => i ? `<details ${i === 1 && !bad && !note ? 'open' : ''}><summary>${h} (${rs.length})</summary><ul>${rs.map(li).join('')}</ul></details>` : h === 'Needs attention' ? `<div class="attn${bad ? ' red' : ''}"><h3>${h}</h3><ul>${rs.map(li).join('')}</ul></div>` : `<details open><summary>${h} (${rs.length})</summary><ul>${rs.map(li).join('')}</ul></details>`).join('')); $('hw').hidden = live || !/^Windows/.test(id.device) || pocket() || !results.some(r => r.name === NEEDS); $('save').hidden = !CLOUD; $('scan').hidden = false; document.querySelector('aside').scrollTop = 0;
 }
 const NEEDS = 'Temperature, drive health, battery wear, error logs';
 $('cmd').textContent = COMMAND.trim();
@@ -179,6 +182,13 @@ $('find').onclick = $('again').onclick = find;
 const byHand = f => async () => { const r = await f(); if (!r) return; results = (results || []).filter(x => x.name !== r.name).concat(r); showResults(); refresh(); };
 $('mScreen').onclick = byHand(screenTest); $('mTouch').onclick = byHand(touchTest); $('mFan').onclick = byHand(fanTest);
 $('config').onchange = e => { if (e.target.id !== 'kind') return; id.kind = e.target.value; try { localStorage.kind = id.kind; } catch { } showDevice(); };
+$('cloudnote').hidden = !CLOUD;
+$('saveBtn').onclick = () => {
+  // The computer's own name can hold a person's name, so it stays here.
+  const config = (shown?.groups || []).map(([g, rows]) => [g, rows.filter(r => r[0] !== 'Name')]).filter(g => g[1].length);
+  try { sessionStorage.setItem(PENDING, JSON.stringify({ device: $('host').textContent.slice(0, 100), source: live ? 'program' : 'browser', config, checks: results.map(({ name, status, text, fix }) => ({ name, status, text, fix })) })); location.href = 'account.html'; }
+  catch { $('saveBtn').textContent = 'This browser blocked saving'; }
+};
 $('close').onclick = () => { results = null; $('scan').hidden = true; refresh(); };
 $('copy').onclick = async e => {
   const text = [`Twinge report: ${$('host').textContent}, ${[...$('spec').children].map(e => e.textContent).join(', ')}`, new Date().toLocaleString(), $('title').textContent, '', ...results.map(r => `[${WORD[r.status]}] ${r.name}: ${r.text} ${r.fix}`.trim())].join('\n');

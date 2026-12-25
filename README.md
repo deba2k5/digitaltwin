@@ -79,6 +79,14 @@ One button runs a check of about 45 seconds, or 25 on phones, tablets and TVs:
 
 Every result is marked Pass, Look at this, Fault or Not checked, with a suggested fix. On laptops with two GPUs the browser may test the built-in one. To test the other, set your browser to High performance in *Windows Settings > System > Display > Graphics*.
 
+## Reports and shop accounts
+
+On [twinge-app.vercel.app](https://twinge-app.vercel.app/), **Save report** stores a test under a shop account and gives it a public page and a QR sticker to print. After a technician opens the device, the shop records what was really wrong and what the repair cost, so Twinge's accuracy is measured on real machines.
+
+A report shows what the test found that day. It is not a warranty: the shop runs the test itself, so buyers should compare the listed configuration and run the test again.
+
+Accounts and reports live in Supabase. [`supabase/schema.sql`](supabase/schema.sql) holds the tables and access rules: each account sees only its own data, saved reports cannot be edited, and strangers can open a report only with its code. To use your own project, run that file and change the URL and publishable key in `web/cloud.js`.
+
 ## How it works
 
 ```mermaid
@@ -128,7 +136,7 @@ python -m http.server -d web
 
 ## Privacy
 
-- The website runs its tests in your browser and sends the results nowhere.
+- The website runs its tests in your browser and sends the results nowhere unless you press **Save report**. A saved report holds the results, the configuration, and your shop name and city, and anyone with its code can read it. The computer's own name is left out. You can delete a report or your whole account at any time.
 - The agent answers only to your own computer. History (30 days) and the learned baseline stay in `.twinge` in your home folder.
 - No serial numbers are read.
 
