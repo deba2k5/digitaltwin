@@ -1,7 +1,8 @@
 // Laptop digital twin, page side.
 // live: readings from the agent on this laptop. device: what the browser itself can tell and test. replay: a simulated run.
 import { identify, scan } from './scan.js';
-import { screenTest, touchTest } from './checks.js';
+import { screenTest, touchTest, fanTest } from './checks.js';
+import { COMMAND, read } from './hardware.js';
 const $ = i => document.getElementById(i);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const n0 = (v, u = '') => v == null ? 'not reported' : Math.round(v).toLocaleString('en') + u;
@@ -109,7 +110,7 @@ function deviceState() {
 function showDevice() {
   const plugged = id.kind === 'desktop' || id.kind === 'tv', cfg = { device: id.device, groups: id.config.filter(g => !(plugged && g[0] === 'Battery')) };
   $('host').textContent = id.device; specLine(cfg);
-  $('mode').textContent = 'Generic 3D model. Details come from this device.'; $('more').hidden = !!busy; $('mTouch').hidden = !id.touch;
+  $('mode').textContent = 'Generic 3D model. Details come from this device.'; $('more').hidden = !!busy; $('mTouch').hidden = !id.touch; $('mFan').hidden = !['laptop', 'desktop'].includes(id.kind);
   $('ramp').hidden = $('parts').hidden = true; $('faults').hidden = true;
   if (!busy && !results) {
     $('title').textContent = 'Ready to check'; steps(null); $('steps').hidden = false; $('health').hidden = true;
@@ -117,14 +118,14 @@ function showDevice() {
   }
   const other = id.gpu.kind === 'integrated' && /Windows|Linux/.test(id.device) ? '<p>This is the GPU the browser was given. If your laptop also has an NVIDIA or AMD GPU, open Windows Settings, System, Display, Graphics, set this browser to High performance and restart it.</p>' : '';
   const names = { laptop: 'Laptop', desktop: 'Desktop PC', tablet: 'Tablet', phone: 'Phone', tv: 'TV' };
-  showConfig(cfg, `<div><label for="kind">Wrong shape? Show this device as</label><select id="kind">${Object.entries(names).map(([k, v]) => `<option value="${k}"${k === id.kind ? ' selected' : ''}>${v}</option>`).join('')}</select></div>` + other + (pocket() ? '<p>Browsers do not share temperature, battery wear or storage health. Look for battery health in the device settings.</p>' : '<p>A web page cannot read the exact model, GPU memory, temperatures or fans. The Twinge program, run on the computer itself, shows all of these.</p>'));
+  showConfig(cfg, `<div><label for="kind">Wrong shape? Show this device as</label><select id="kind">${Object.entries(names).map(([k, v]) => `<option value="${k}"${k === id.kind ? ' selected' : ''}>${v}</option>`).join('')}</select></div>` + other + (pocket() ? '<p>Browsers do not share temperature, battery wear or storage health. Look for battery health in the device settings.</p>' : '<p>A browser cannot read the exact model, GPU memory or live temperatures. The Twinge program, run on the computer itself, shows all of these.</p>'));
   setHTML($('facts'), [[{ dedicated: 'Dedicated', integrated: 'Integrated', software: 'Not in use' }[id.gpu.kind] || 'Unknown', 'graphics type'], [navigator.hardwareConcurrency || '–', 'processor threads'], [navigator.deviceMemory ? navigator.deviceMemory + ' GB or more' : 'Hidden', 'memory'], plugged ? [`${screen.width} × ${screen.height}`, 'screen'] : [id.battery ? Math.round(id.battery.level * 100) + '%' : 'Hidden', 'battery']].map(([v, l]) => `<div>${esc(v)}<small>${esc(l)}</small></div>`).join(''));
   $('strip').hidden = speed.length < 2; $('strip').className = 'solo'; $('facts').hidden = !!(busy || results);
   chart(); scene3d?.update(deviceState());
 }
 const pocket = () => ['phone', 'tablet', 'tv'].includes(id?.kind);
 function steps(text, v) {
-  const S = [['Identify the device', 'Identifying', 'GPU, driver acceleration, configuration'], ['GPU', 'GPU', `${pocket() ? 14 : 24} s: right pixels, steady speed, no crash`], ['Processor', 'thread', `${pocket() ? 10 : 14} s on every thread: right answers, steady speed`], live ? ['Heat and hardware logs', 'logs', 'Temperature, throttling, 30 days of errors'] : ['Report', 'Finishing', 'What passed, what to look at, how to fix it']], at = S.findIndex(x => text?.includes(x[1])), now = text === null ? -1 : at < 0 ? S.length : at;
+  const S = [['Identify the device', 'Identifying', 'GPU, driver acceleration, configuration'], ['GPU', 'GPU', `${pocket() ? 14 : 24} s: right pixels, steady speed, no crash`], ['Processor', 'thread', `${pocket() ? 10 : 14} s on every thread: right answers, steady speed`], live ? ['Heat and hardware logs', 'logs', 'Temperature, throttling, 30 days of errors'] : ['Storage and report', 'Finishing', 'Write a test file, read it back, compare']], at = /test file/.test(text) && !live ? 3 : S.findIndex(x => text?.includes(x[1])), now = text === null ? -1 : at < 0 ? S.length : at;
   setHTML($('steps'), S.map((x, i) => `<li class="${i < now ? 'done' : i === now ? 'now' : ''}"><i>${i < now ? ICON.ok : ''}</i><span><b>${x[0]}</b>${x[2] ? `<small>${x[2]}</small>` : ''}</span><span>${i === now && v ? Math.round(v) + '% speed' : ''}</span></li>`).join(''));
 }
 function speedChart() {
@@ -141,7 +142,7 @@ function refresh() { if (mode === 'device') showDevice(); else if (st) show(); }
 async function find() {
   if (busy) { busy.cancel = true; return; }
   if (mode === 'replay') setMode('device');
-  busy = { gpu: 0, cpu: 0 }; const hand = (results || []).filter(r => r.group === 'Screen'); results = null; $('more').hidden = true; speed = []; $('scan').hidden = true; $('find').textContent = 'Stop test'; $('tDevice').disabled = $('tReplay').disabled = true; $('beam').hidden = $('steps').hidden = false; pane('h'); gauge(0, '0%', '', 'var(--mark)');
+  busy = { gpu: 0, cpu: 0 }; const hand = (results || []).filter(r => r.group === 'Screen' || r.status !== 'unknown' && (r.group === 'Fans' || r.group === 'PC')); results = null; $('more').hidden = true; speed = []; $('scan').hidden = true; $('find').textContent = 'Stop test'; $('tDevice').disabled = $('tReplay').disabled = true; $('beam').hidden = $('steps').hidden = false; pane('h'); gauge(0, '0%', '', 'var(--mark)');
   refresh();
   try {
     results = await scan({ id, live, state: () => live ? st : null, cancelled: () => busy.cancel, progress: (p, text, v) => {
@@ -149,7 +150,7 @@ async function find() {
       $('title').textContent = 'Looking for faults'; $('sum').textContent = pocket() ? 'Keep this page open. The device may get warm.' : 'Keep this tab in view. The fans may get louder.'; gauge(p * 100, Math.round(p * 100) + '%', '', 'var(--mark)'); steps(text, v); if (mode === 'device') showDevice();
     } });
   } catch (e) { console.error(e); results = [{ group: 'Test', name: 'Fault scan', status: 'unknown', text: 'The test itself failed: ' + e.message, fix: 'Reload the page and try again.' }]; }
-  if (results && hand.length) results.push(...hand);
+  if (results && hand.length) results = results.filter(r => !hand.some(h => h.group === r.group)).concat(hand);
   busy = null; $('beam').hidden = $('steps').hidden = true; $('more').hidden = false; $('find').textContent = 'Find faults'; $('tDevice').disabled = $('tReplay').disabled = false;
   if (results) showResults(); refresh();
 }
@@ -160,11 +161,23 @@ function showResults() {
   gauge(done ? n('ok') / done * 100 : 0, `${n('ok')}/${done}`, 'passed', bad ? 'var(--hot)' : note ? 'var(--warn)' : 'var(--ok)');
   const li = r => `<li>${ICON[r.status].replace('class="i"', `class="i ${r.status === 'note' ? 'noted' : r.status}"`)}<b>${esc(r.name)}</b><span class="${r.status === 'note' ? 'noted' : r.status}">${WORD[r.status]}</span><p>${esc(r.text)}</p>${r.fix ? `<p class="fix">${esc(r.fix)}</p>` : ''}</li>`;
   const groups = [['Needs attention', results.filter(r => r.status === 'bad').concat(results.filter(r => r.status === 'note'))], ['Passed', results.filter(r => r.status === 'ok')], ['Not checked', results.filter(r => r.status === 'unknown')]];
-  setHTML($('scanlist'), groups.filter(g => g[1].length).map(([h, rs], i) => i ? `<details ${i === 1 && !bad && !note ? 'open' : ''}><summary>${h} (${rs.length})</summary><ul>${rs.map(li).join('')}</ul></details>` : h === 'Needs attention' ? `<div class="attn${bad ? ' red' : ''}"><h3>${h}</h3><ul>${rs.map(li).join('')}</ul></div>` : `<details open><summary>${h} (${rs.length})</summary><ul>${rs.map(li).join('')}</ul></details>`).join('')); $('scan').hidden = false; document.querySelector('aside').scrollTop = 0;
+  setHTML($('scanlist'), groups.filter(g => g[1].length).map(([h, rs], i) => i ? `<details ${i === 1 && !bad && !note ? 'open' : ''}><summary>${h} (${rs.length})</summary><ul>${rs.map(li).join('')}</ul></details>` : h === 'Needs attention' ? `<div class="attn${bad ? ' red' : ''}"><h3>${h}</h3><ul>${rs.map(li).join('')}</ul></div>` : `<details open><summary>${h} (${rs.length})</summary><ul>${rs.map(li).join('')}</ul></details>`).join('')); $('hw').hidden = live || !/^Windows/.test(id.device) || pocket() || !results.some(r => r.name === NEEDS); $('scan').hidden = false; document.querySelector('aside').scrollTop = 0;
 }
+const NEEDS = 'Temperature, drive health, battery wear, error logs';
+$('cmd').textContent = COMMAND.trim();
+$('hwcopy').onclick = async e => {
+  const b = e.currentTarget; try { await navigator.clipboard.writeText(COMMAND); b.textContent = 'Copied'; } catch { $('cmdbox').open = true; getSelection().selectAllChildren($('cmd')); b.textContent = 'Press Ctrl+C'; } setTimeout(() => b.textContent = 'Copy command', 2500);
+};
+function takeReport(text) {
+  const r = read(text, id.kind === 'laptop'); if (!r) { $('hwmsg').textContent = 'That is not the result of the command. Wait until PowerShell says Done, then paste again.'; return; }
+  const heard = results.some(x => x.name === 'Fans' && x.status !== 'unknown'), fan = r.some(x => x.name === 'Fans'); $('hwbox').value = $('hwmsg').textContent = '';
+  results = results.filter(x => x.group !== 'PC' && !(x.name === 'Fans' && fan && !heard)).concat(r.filter(x => !(heard && x.name === 'Fans'))); showResults(); refresh();
+}
+$('hwpaste').onclick = async () => { let t; try { t = await navigator.clipboard.readText(); } catch { $('hwbox').focus(); $('hwmsg').textContent = 'The browser did not allow that. Click the box and press Ctrl+V.'; return; } takeReport(t); };
+$('hwbox').onpaste = e => { e.preventDefault(); takeReport(e.clipboardData.getData('text')); };
 $('find').onclick = $('again').onclick = find;
 const byHand = f => async () => { const r = await f(); if (!r) return; results = (results || []).filter(x => x.name !== r.name).concat(r); showResults(); refresh(); };
-$('mScreen').onclick = byHand(screenTest); $('mTouch').onclick = byHand(touchTest);
+$('mScreen').onclick = byHand(screenTest); $('mTouch').onclick = byHand(touchTest); $('mFan').onclick = byHand(fanTest);
 $('config').onchange = e => { if (e.target.id !== 'kind') return; id.kind = e.target.value; try { localStorage.kind = id.kind; } catch { } showDevice(); };
 $('close').onclick = () => { results = null; $('scan').hidden = true; refresh(); };
 $('copy').onclick = async e => {

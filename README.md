@@ -32,9 +32,11 @@ Twinge is a digital twin that finds hardware faults. It learns how hot your mach
 | Device, GPU and configuration | What the browser shares | Full, including RAM, drives, driver, BIOS |
 | GPU and processor fault test | Yes | Yes, with temperature watched |
 | Screen and touch checks | Yes | Yes |
-| Live temperature, power, fans | No, browsers hide these | Yes |
+| Storage write and read test | Yes | Yes |
+| Fan check by ear | Laptop, PC | Laptop, PC |
+| Temperature, drive health, battery wear | Windows, once, with a pasted command | Yes, live temperature and power |
 | Learns normal, explains drift | Simulated demo | Yes |
-| 30 days of hardware error logs | No | Windows, Linux |
+| 30 days of hardware error logs | Windows, with the same command | Windows, Linux |
 
 <img src="docs/phone-scan.png" width="300" alt="Fault scan results on a phone-sized screen"> <img src="docs/gpu-chip.png" width="520" alt="Close view of the GPU chip, coloured by temperature">
 
@@ -69,8 +71,11 @@ One button runs a check of about 45 seconds, or 25 on phones, tablets and TVs:
 
 1. **GPU load.** Integer shaders have exactly one right answer, so any wrong pixel is a real error. Also checks for slowdowns and driver resets.
 2. **Processor load** on every thread, with the same checks.
-3. **Heat and throttling** during both tests, stopping at the temperature limit. *Agent only.*
-4. **Hardware logs** for driver resets, WHEA errors, sudden power-offs, drive errors and broken drivers. *Agent only.*
+3. **Storage.** Writes a test file, reads it back and compares every byte. This tests saving files, not the drive's wear.
+4. **Heat and throttling** during both tests, stopping at the temperature limit. *Agent only.*
+5. **Hardware logs** for driver resets, WHEA errors, heat shutdowns, sudden power-offs, drive errors and broken drivers. *Agent, or the Windows command below.*
+
+**On the website, in Windows:** browsers may not read temperature, drive health, battery wear or error logs. After a scan, Twinge offers one PowerShell command that reads them and copies the result, which you paste back into the page. It needs no administrator rights, changes no settings and sends nothing. Read it first in [`web/hardware.js`](web/hardware.js). Fan speed appears only if the NVIDIA driver reports it, so use **Check by hand > Fans** as well.
 
 Every result is marked Pass, Look at this, Fault or Not checked, with a suggested fix. On laptops with two GPUs the browser may test the built-in one. To test the other, set your browser to High performance in *Windows Settings > System > Display > Graphics*.
 

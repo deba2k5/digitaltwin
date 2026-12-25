@@ -27,7 +27,7 @@ $ok=$false; try{ $null=Get-WinEvent -LogName System -MaxEvents 1 -ErrorAction St
 @{log=$ok
  gpu_reset=(Find-Log @('Display') @(4101)); nvidia=(Find-Log @('nvlddmkm') @(13,14,153))
  whea=(Find-Log @('Microsoft-Windows-WHEA-Logger') @(1,18,20)); shutdown=(Find-Log @('Microsoft-Windows-Kernel-Power') @(41))
- disk=(Find-Log @('disk','Microsoft-Windows-Ntfs','Ntfs') @(7,11,51,55))
+ hot=(Find-Log @('Microsoft-Windows-Kernel-Power') @(86)); disk=(Find-Log @('disk','Microsoft-Windows-Ntfs','Ntfs') @(7,11,51,55))
  devices=@(Get-CimInstance Win32_PnPEntity -Filter 'ConfigManagerErrorCode<>0' | Where-Object {$_.ConfigManagerErrorCode -notin 22,45} | ForEach-Object {@{name=$_.Name;code=$_.ConfigManagerErrorCode}})
 } | ConvertTo-Json -Compress -Depth 5"""
 RAM_TYPE = {24: "DDR3", 26: "DDR4", 30: "LPDDR4", 34: "DDR5", 35: "LPDDR5"}
@@ -129,6 +129,7 @@ def diagnose():
                 ("nvidia", "NVIDIA driver errors", "note", "Occasional entries can be a single app. Many of them, with crashes, point to the driver or GPU."),
                 ("whea", "Hardware errors (WHEA)", "bad", "Remove any overclock or undervolt, update the BIOS, then test memory with Windows Memory Diagnostic."),
                 ("shutdown", "Sudden power-offs", "note", "Expected if you held the power button or the battery ran out. Otherwise check heat and the charger."),
+                ("hot", "Shutdowns caused by heat", "bad", "Clear the vents and check that the fans spin. If it stays, clean the inside or renew the thermal paste."),
                 ("disk", "Drive errors", "bad", "Back up your files now, then check the drive with its maker's tool.")]
         for key, name, level, fix in logs:
             e = d.get(key) or {}

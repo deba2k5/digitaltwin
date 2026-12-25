@@ -1,4 +1,5 @@
-// Checks only a person can judge: dead pixels and touch.
+// Checks only a person can judge: dead pixels, touch and fans.
+import { cpuLoad, gpuLoad } from './scan.js';
 function overlay() {
   const o = document.createElement('div'); o.className = 'over'; o.setAttribute('role', 'dialog'); o.tabIndex = -1; document.body.append(o); o.focus();
   o.requestFullscreen?.().catch(() => { }); return o;
@@ -26,4 +27,17 @@ export async function touchTest() {
   });
   shut(o); if (!k) return null;
   return { group: 'Screen', name: 'Touch', status: k, text: k === 'ok' ? `All ${cells.length} squares reacted.` : `${left} of ${cells.length} squares did not react.`, fix: k === 'ok' ? '' : 'Remove any screen protector, clean and dry the screen, then repeat. If the same area stays dead, the touch panel needs repair.' };
+}
+export async function fanTest() {
+  const o = overlay(); o.style.background = '#0c2b28'; let end = ''; const sec = 40, t0 = performance.now(), stop = () => end;
+  o.innerHTML = '<p style="pointer-events:auto"><b style="font-size:34px;line-height:1.1;font-weight:600">Listen to the fans</b><br><br>The computer is working hard to make heat. Hold a hand near the vents.<br><br><span></span></p><button class="stuck" style="top:78%">Stop</button>';
+  const left = setInterval(() => { o.querySelector('span').textContent = `${Math.max(0, Math.ceil(sec - (performance.now() - t0) / 1000))} seconds left`; }, 250);
+  o.querySelector('.stuck').onclick = () => end = 'cancelled'; o.onkeydown = e => { if (e.key === 'Escape') end = 'cancelled'; };
+  const [g] = await Promise.all([gpuLoad(sec, () => { }, stop), cpuLoad(sec, () => { }, stop)]); clearInterval(left); o.onkeydown = null;
+  if (end || document.hidden || g.away) { shut(o); return null; }
+  const k = await ask(o, 'What did the fans do?', [['ok', 'Got louder and blew warm air'], ['noise', 'Rattled, ground or clicked'], ['dead', 'Stayed silent and it got hot'], ['none', 'Stayed quiet and cool, or no fans']]);
+  const [status, text, fix] = {
+    ok: ['ok', 'You heard them speed up and felt warm air.', ''], noise: ['bad', 'You heard rattling, grinding or clicking.', 'Clean out dust. If the noise stays, the fan bearing is worn and the fan needs replacing.'],
+    dead: ['bad', 'The computer got hot and you heard no fan.', 'Stop heavy work until a fan is checked. It may be blocked, unplugged or dead.'], none: ['unknown', 'The fans were not needed in this test, or this computer has none.', 'To be sure, listen again during a game or other long heavy task.'] }[k];
+  return { group: 'Fans', name: 'Fans', status, text, fix };
 }

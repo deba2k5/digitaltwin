@@ -48,7 +48,7 @@ for(int i=0;i<n;i++){x=x*1664525u+1013904223u;x^=x>>15;y=(y<<5|y>>27)+x*26544357
 o=uvec4(y,y>>8,y>>16,y>>24)&255u;}`;
 
 // Integer work has exactly one right answer, so any changed pixel means the GPU computed something wrong.
-async function gpuLoad(sec, on, stop) {
+export async function gpuLoad(sec, on, stop) {
   const S = 512, c = document.createElement('canvas'), gl = c.getContext('webgl2', { powerPreference: 'high-performance', antialias: false });
   if (!gl) return { none: true };
   let lost = false; c.addEventListener('webglcontextlost', () => lost = true);
@@ -69,7 +69,7 @@ async function gpuLoad(sec, on, stop) {
   const E = secs.slice(2, 5), L = secs.slice(-3);
   return { lost, wrong, checks, away, stopped, drop: secs.length > 8 ? Math.max(0, 1 - med(E) / med(L)) : null };
 }
-async function cpuLoad(sec, on, stop) {
+export async function cpuLoad(sec, on, stop) {
   // Small typed-array blocks, called often, with a warm-up: a single long loop gets recompiled midway and fakes a slowdown.
   const src = `const m=new Int32Array(1024);const g=s=>{for(let i=0;i<1024;i++){s=(Math.imul(s,1664525)+1013904223)|0;m[i]=m[i]^(s>>>15)^s}return s|0};const f=()=>{m.fill(7);let s=1;for(let k=0;k<3000;k++)s=g(s);let y=0;for(let i=0;i<1024;i++)y=(y+Math.imul(m[i],i|1))|0;return y};const r=f();const w=performance.now();while(performance.now()-w<1500)f();for(;;){const t=performance.now();const v=f();postMessage([performance.now()-t,v===r])}`;
   const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), n = Math.min(32, navigator.hardwareConcurrency || 4), W = []; let cur = 0, wrong = 0, fail = false;
@@ -80,8 +80,23 @@ async function cpuLoad(sec, on, stop) {
   return { fail: fail || !med(S), wrong, stopped, away, drop: S.length > 5 ? Math.max(0, 1 - med(S.slice(-3)) / med(S.slice(0, 3))) : null };
 }
 
+// Writes random blocks to this site's private storage, reads them back and compares every byte.
+async function storageTest(mb) {
+  const name = 'twinge-test.bin'; let root, file, out;
+  try {
+    root = await navigator.storage.getDirectory(); file = await root.getFileHandle(name, { create: true }); out = await file.createWritable();
+  } catch { return { none: true }; }
+  try {
+    const M = 1 << 20, block = new Uint8Array(M), of = i => { const v = new Uint32Array(block.buffer); let x = i * 2654435761 + 1 | 0; for (let k = 0; k < v.length; k++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; v[k] = x; } return block; };
+    for (let i = 0; i < mb; i++) await out.write(of(i).slice());
+    await out.close(); const f = await file.getFile(); let wrong = f.size === mb * M ? 0 : 1;
+    for (let i = 0; i < mb && !wrong; i++) { const got = new Uint32Array(await f.slice(i * M, (i + 1) * M).arrayBuffer()), want = new Uint32Array(of(i).buffer); for (let k = 0; k < want.length; k++) if (got[k] !== want[k]) { wrong++; break; } }
+    return { wrong };
+  } catch (e) { return { error: e.name === 'QuotaExceededError' ? 'full' : 'failed' }; } finally { await root.removeEntry(name).catch(() => { }); }
+}
+
 export async function scan({ id, live, state, progress, cancelled }) {
-  const R = [], add = (group, name, status, text, fix = '') => R.push({ group, name, status, text, fix }), seen = { bits: 0, g: [], c: [], util: 0 }; let phase = '';
+  const R = [], add = (group, name, status, text, fix = '') => R.push({ group, name, status, text, fix }), seen = { bits: 0, g: [], c: [], util: 0 }; const bat0 = id.battery && !id.battery.charging ? id.battery.level : null; let phase = '';
   const hand = id.kind === 'phone' || id.kind === 'tablet', small = hand || id.kind === 'tv', gs = small ? 14 : 24, cs = small ? 10 : 14; let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch { }
   const cool = hand ? 'Heat, battery saver or another app can cause this. Take off the case, let it cool, turn off battery saver and test again.' : 'Heat, a power limit or another program can cause this. Plug in, close other programs and test again. If it stays, clean the vents.';
   const timer = setInterval(() => { const s = state()?.s; if (!s) return; if (s.gpu?.temp != null) seen.g.push([phase, s.gpu.temp]); if (s.cpu.temp != null) seen.c.push([phase, s.cpu.temp]); if (phase === 'gpu') { seen.util = Math.max(seen.util, s.gpu?.util || 0); } if (phase) seen.bits |= s.gpu?.throttle || 0; }, 1000);
@@ -101,11 +116,18 @@ export async function scan({ id, live, state, progress, cancelled }) {
       if (a.drop != null && g.kind !== 'software') { const d = Math.round(a.drop * 100); add(G, 'GPU speed under load', a.drop > .1 ? 'note' : 'ok', d < 3 ? `Held full speed for ${gs} seconds.` : `Slowed by ${d}% during ${gs} seconds.`, a.drop > .1 ? cool : ''); }
       else if (a.drop == null) add(G, 'GPU speed under load', 'unknown', a.away ? 'You left this tab, so the test stopped.' : a.stopped ? `Stopped early because the ${a.stopped} reached its temperature limit.` : 'The test was too short to judge.', 'Keep this tab in view and run it again.');
     }
-    phase = 'cpu'; const b = await cpuLoad(cs, (p, v) => progress(.6 + p * .33, 'Loading every processor thread', v), stop), C = 'Processor';
+    phase = 'cpu'; const b = await cpuLoad(cs, (p, v) => progress(.6 + p * .32, 'Loading every processor thread', v), stop), C = 'Processor';
     if (stop() === 'cancelled') return null;
     if (b.fail) add(C, 'Processor test', 'unknown', 'This browser blocked the test.');
     else { add(C, 'Processor calculations', b.wrong ? 'bad' : 'ok', b.wrong ? `${b.wrong} wrong answers.` : 'Every answer correct.', b.wrong ? 'Remove any overclock or undervolt, then test the memory.' : ''); if (b.drop != null) { const d = Math.round(b.drop * 100); add(C, 'Processor speed under load', b.drop > .25 ? 'note' : 'ok', d < 3 ? `Held its speed for ${cs} seconds.` : `Slowed by ${d}% during ${cs} seconds.${b.drop <= .25 ? ' That is normal after the first boost.' : ''}`, b.drop > .25 ? cool : ''); } }
-    phase = ''; progress(.95, live ? 'Reading the hardware logs' : 'Finishing');
+    phase = ''; progress(.93, 'Writing and reading a test file'); const mb = small ? 16 : 64, w = await storageTest(mb), S = 'Storage';
+    if (stop() === 'cancelled') return null;
+    if (w.none) add(S, 'Storage write and read', 'unknown', 'This browser blocked the test file.', 'Open Twinge in its own tab, not in a private window, and test again.');
+    else if (w.error) add(S, 'Storage write and read', w.error === 'full' ? 'note' : 'unknown', w.error === 'full' ? 'The browser ran out of space for the test file.' : 'The browser stopped the test file partway.', w.error === 'full' ? 'Free some space on this device and test again.' : 'Test again. If other apps also fail to save files, back up and check the drive.');
+    else add(S, 'Storage write and read', w.wrong ? 'bad' : 'ok', w.wrong ? 'The test file came back changed.' : `${mb} MB written and read back, every byte correct.`, w.wrong ? 'Back up your files now, then check the drive and memory.' : '');
+    const used = bat0 != null && id.battery && !id.battery.charging ? Math.round((bat0 - id.battery.level) * 100) : null;
+    if (used != null) add('Power', 'Battery under load', used >= 4 ? 'note' : 'ok', used < 1 ? 'The charge held during the test.' : `The charge fell ${used} point${used === 1 ? '' : 's'} during the test.`, used >= 4 ? 'That is fast for a test this short. The battery may be worn.' : '');
+    progress(.97, live ? 'Reading the hardware logs' : 'Finishing');
     if (id.kind === 'laptop' && id.battery && !id.battery.charging) add('Power', 'Running on battery', 'note', 'Laptops cut GPU and CPU speed on battery.', 'Plug in and repeat the test for a fair result.');
     if (live) {
       const H = 'Heat', top = (A, p) => { const v = A.filter(x => x[0] === p).map(x => x[1]); return v.length ? Math.max(...v) : null; }, tg = top(seen.g, 'gpu'), tc = top(seen.c, 'cpu'), st = state(), slow = st.s.gpu?.slow || 87;
@@ -116,7 +138,11 @@ export async function scan({ id, live, state, progress, cancelled }) {
       for (const f of st.faults) add('Twin', f.title, f.level === 'note' ? 'note' : 'bad', f.why, f.fix);
       await Promise.race([L, wait(70000)]); if (logs?.length) for (const x of logs) add('Hardware logs', x.name, x.status, x.text, x.fix); else add('Hardware logs', 'Hardware logs', 'unknown', 'The agent did not return them.');
       if (st.s.disk.health) add('Storage', 'Drive health', st.s.disk.health === 'Healthy' ? 'ok' : 'bad', st.s.disk.health, st.s.disk.health === 'Healthy' ? '' : 'Back up your files now.');
-    } else if (small) add('Hidden', 'Temperature, battery wear, storage health', 'unknown', 'Browsers do not share these. Check battery health in the device settings.'); else add('Needs the program', 'Temperature, fans, drive, battery wear, error logs', 'unknown', 'A web page cannot read these. The Twinge program can.');
+    } else if (small) add('Hidden', 'Temperature, battery wear, storage health', 'unknown', id.kind === 'tv' ? 'TVs do not share these with a web page.' : /iPhone/.test(id.device) ? 'iPhones do not share these with a web page. Look in Settings, Battery, Battery Health.' : 'This device does not share these with a web page. Look for battery health in its settings.');
+    else {
+      add('PC', 'Temperature, drive health, battery wear, error logs', 'unknown', /^Windows/.test(id.device) ? 'A browser is not allowed to read these. The command below reads them.' : 'A browser is not allowed to read these. The Twinge program can.');
+      add('Fans', 'Fans', 'unknown', 'A browser cannot see fans, but you can hear them.', 'Press Fans under Check by hand.');
+    }
     progress(1, 'Done'); return R;
   } finally { clearInterval(timer); lock?.release().catch(() => { }); }
 }
