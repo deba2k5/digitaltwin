@@ -113,15 +113,19 @@ export function start(host, choose) {
     const k = Math.max(1, (model.fit || 1.25) / (W / H));
     if (model.look) { const near = view === 'gpu', [t, p] = model.look; goal.t.set(...(near ? model.chip : t)); if (near) { const n = model.near || [-3, 13, 9]; goal.p.set(model.chip[0] + n[0], model.chip[1] + n[1] * k, model.chip[2] + n[2] * k); } else goal.p.set(p[0] * k, t[1] + (p[1] - t[1]) * k, p[2] * k); }
     else if (view === 'gpu') { goal.t.set(G[0], 1.4, G[1]); goal.p.set(G[0] - 4, 15 * k, G[1] + 11 * k); }
-    else { const sx = W / H > 1.3 ? -4 : 0; goal.t.set(0, 6.2, -4); goal.p.set(-15 * k, 53 * k, 55 * k); }
-    if (now || still) { cam.position.copy(goal.p); ctl.target.copy(goal.t); fly = 0; } else fly = 1;
+    else { const sx = W / H > 1.3 ? -4 : 0; goal.t.set(0, 7.6, -4); goal.p.set(-15 * k, 57 * k, 59 * k); }
+    if (now || still) { cam.position.copy(goal.p); ctl.target.copy(goal.t); fly = 0; sway = 0; } else fly = 1;
   }
-  const size = new ResizeObserver(() => { W = host.clientWidth; H = host.clientHeight; if (!W || !H) return; R.setSize(W, H); cam.aspect = W / H; cam.updateProjectionMatrix(); aim(true); }); size.observe(host);
+  const size = new ResizeObserver(() => { W = host.clientWidth; H = host.clientHeight; if (!W || !H) return; R.setSize(W, H); cam.aspect = W / H; W > 900 ? cam.setViewOffset(W, H, -W * .08, 0, W, H) : cam.setViewOffset(W, H, 0, -H * .055, W, H); cam.updateProjectionMatrix(); aim(true); }); size.observe(host);
   ctl.addEventListener('start', () => fly = 0);
   const $ = i => document.getElementById(i), press = () => { $('vLaptop').setAttribute('aria-pressed', view === 'laptop'); $('vGpu').setAttribute('aria-pressed', view === 'gpu'); $('vLid').textContent = closed ? 'Open it up' : 'Close it up'; $('vLid').setAttribute('aria-pressed', closed); };
   $('vLaptop').onclick = () => { view = 'laptop'; aim(); press(); }; $('vGpu').onclick = () => { view = 'gpu'; closed = false; aim(); press(); };
   $('vLid').onclick = () => { closed = !closed; if (closed) view = 'laptop'; aim(); press(); };
 
+  // soft halo over a hot chip
+  const hc = document.createElement('canvas'); hc.width = hc.height = 128; { const x = hc.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 64); g.addColorStop(0, '#fff'); g.addColorStop(.35, '#ffffff88'); g.addColorStop(1, '#fff0'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }
+  const halos = [G, C].map(([x, z]) => { const o = new T.Mesh(new T.PlaneGeometry(11, 11), new T.MeshBasicMaterial({ map: new T.CanvasTexture(hc), transparent: true, depthWrite: false, toneMapped: false, opacity: 0 })); o.rotation.x = -Math.PI / 2; o.position.set(x, 1.95, z); root.add(o); return o; });
+  let touched = false, sway = 0; const UP = new T.Vector3(0, 1, 0); ctl.addEventListener('start', () => touched = true);
   let st = null, sig = [], lastMode = ''; const now = { gpu: 45, cpu: 45, lift: 0, deck: 0, rpm: [0, 0], util: 0 }, tc = new T.Color(), bad = {};
   const rpmText = f => f.rpm == null ? 'Fan' : `${Math.round(f.rpm).toLocaleString('en')} rpm`;
   function update(s) {
@@ -169,6 +173,7 @@ export function start(host, choose) {
       const g = st.s.gpu || {}, F = st.s.fans; now.gpu += ((g.temp ?? 45) - now.gpu) * e; now.cpu += ((st.s.cpu.temp ?? 45) - now.cpu) * e; now.util += ((g.util || 0) - now.util) * e;
       heat(g.temp == null ? null : now.gpu, gpuDie.color); heat(st.s.cpu.temp == null ? null : now.cpu, cpuDie.color);
       const avg = (now.gpu + now.cpu) / 2; const kg = g.temp == null ? 0 : 1, kc = st.s.cpu.temp == null ? 0 : 1, ka = Math.max(kg, kc); const bare = '#9aa5a2'; plateG.color.set(kg ? '#b87333' : bare).lerp(heat(now.gpu, tc), .7 * kg); plateC.color.set(kc ? '#b87333' : bare).lerp(heat(now.cpu, tc), .7 * kc); pipe.color.set(ka ? '#b87333' : bare).lerp(heat(avg - 6, tc), .6 * ka); finM.color.set(ka ? '#c4a183' : bare).lerp(heat(avg - 14, tc), .55 * ka); vram.color.set('#17191b').lerp(heat(now.gpu - 5, tc), .25 * kg);
+      halos.forEach((o, i) => { const t = i ? now.cpu : now.gpu, on = (i ? kc : kg) && view !== 'gpu' ? Math.max(0, Math.min(1, (t - 62) / 26)) : 0; o.material.opacity = on * (.42 + (still ? 0 : Math.sin(ms / 420) * .1)); heat(t, o.material.color); });
       const lit = now.util / 100 * NX * NZ; const cold = g.temp == null; order.forEach((i, r) => tiles.setColorAt(i, r < lit ? cold ? tc.set('#ffd35c') : tc.set('#fff3c9').lerp(heat(now.gpu, airC), .3) : cold ? tc.set('#3a4644') : heat(now.gpu, tc).multiplyScalar(.35))); tiles.instanceColor.needsUpdate = true;
       [0, 1].forEach(i => { const want = F[i]?.rpm ?? (F.length || (g.temp == null && st.s.cpu.temp == null) ? 0 : Math.max(0, avg - 40) * 90); now.rpm[i] += (want - now.rpm[i]) * e; if (!still) rotors[i].rotation.y -= dt * now.rpm[i] / 420; });
       heat(avg - 12, airC); air.material.color.copy(airC).lerp(tc.set('#fff'), .45);
@@ -183,8 +188,9 @@ export function start(host, choose) {
     now.lift += ((view === 'gpu' ? 1 : 0) - now.lift) * (still ? 1 : e); sink.position.y = now.lift * 9; sink.position.z = -now.lift * 9; sink.visible = now.lift < .93;
     now.deck += ((closed ? 1 : 0) - now.deck) * (still ? 1 : e); deck.visible = now.deck > .04; deck.position.y = (1 - now.deck) * 13;
     if (fly) { cam.position.lerp(goal.p, e); ctl.target.lerp(goal.t, e); if (cam.position.distanceTo(goal.p) < .05) fly = 0; }
+    if (!touched && !still && !fly && view === 'laptop' && !st?.busy) { const a = Math.sin(ms * .00025) * .13, d = a - sway; sway = a; cam.position.sub(ctl.target).applyAxisAngle(UP, d).add(ctl.target); } // slow drift until someone takes hold
     ctl.update(); R.render(S, cam);
-    for (const k in TAG) { const at = model.tags ? model.tags[k] : TAG[k]; if (!at) { tags[k].hidden = true; continue; } v.set(...at).project(cam); const X = (v.x + 1) / 2 * W, Y = (1 - v.y) / 2 * H, tg = tags[k]; const off = X < 10 || X > W - 10 || Y < 14 || Y > H - 70 || (closed && now.deck > .5) || (view === 'gpu' && k !== 'gpu'); tg.hidden = off; if (!off) { tg._w = tg._w && tg._n === tg.textContent ? tg._w : tg.offsetWidth; tg._n = tg.textContent; tg.style.transform = `translate(${Math.max(4, Math.min(W - tg._w - 4, X - tg._w / 2)).toFixed(1)}px,${(Y - (k === 'gpu' && view === 'gpu' ? (model.look ? model.gdie ? 14 : 110 : 120) : 14)).toFixed(1)}px)`; } }
+    for (const k in TAG) { const at = model.tags ? model.tags[k] : TAG[k]; if (!at) { tags[k].hidden = true; continue; } v.set(...at).project(cam); const X = (v.x + 1) / 2 * W, Y = (1 - v.y) / 2 * H, tg = tags[k]; const off = X < 10 || X > W - 10 || Y < 14 || Y > H - 70 || (closed && now.deck > .5) || (W < 560 && /fan|ram|disk/.test(k) && !tg.classList.contains('bad')) || (view === 'gpu' && k !== 'gpu'); tg.hidden = off; if (!off) { tg._w = tg._w && tg._n === tg.textContent ? tg._w : tg.offsetWidth; tg._n = tg.textContent; tg.style.transform = `translate(${Math.max(4, Math.min(W - tg._w - 4, X - tg._w / 2)).toFixed(1)}px,${(Y - (k === 'gpu' && view === 'gpu' ? (model.look ? model.gdie ? 40 : 120 : 130) : 40)).toFixed(1)}px)`; } }
   }
   aim(true); press(); requestAnimationFrame(draw);
   return { update };

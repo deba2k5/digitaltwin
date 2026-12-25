@@ -6,5 +6,5 @@ if not exist .venv\Scripts\python.exe (
   %PY% -m venv .venv || (echo Install Python 3.9 or newer from python.org, then run this again. & pause & exit /b 1)
 )
 .venv\Scripts\python -c "import psutil, numpy" 2>nul || .venv\Scripts\python -m pip install -q -r requirements.txt || (echo Could not install packages. Check your internet connection. & pause & exit /b 1)
-.venv\Scripts\python twin.py %*
+.venv\Scripts\python twinge.py %*
 pause

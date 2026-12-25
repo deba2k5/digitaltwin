@@ -1,6 +1,6 @@
 # Records web/replay.json (the "Simulated faults" tab) from the simulator and the real detector. Run: python tools/record.py
 import sys, json, copy; import os; ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0,ROOT)
-from engine import Engine; from simulate import SimLaptop, FAULTS, WORK; from twin import clean
+from engine import Engine; from simulate import SimLaptop, FAULTS, WORK; from twinge import clean
 lap,e=SimLaptop(7,1.0,room=27),Engine()
 for _ in range(7200): e.step(lap.read())
 runs={}

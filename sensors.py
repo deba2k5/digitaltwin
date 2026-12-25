@@ -206,7 +206,7 @@ def battery_wear():
     """(design, full, cycles) in Wh, from Windows' own battery report or Linux sysfs."""
     try:
         if OS == "Windows":
-            f = os.path.join(tempfile.gettempdir(), "laptop-twin-battery.xml")
+            f = os.path.join(tempfile.gettempdir(), "twinge-battery.xml")
             run(["powercfg", "/batteryreport", "/xml", "/output", f], 30)
             v = {}
             for e in ET.parse(f).iter():

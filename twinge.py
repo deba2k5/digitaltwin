@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Laptop Twin: live digital twin and fault detector. Run it, then open the printed address."""
+"""Twinge: live digital twin and fault detector. Run it, then open the printed address."""
 import argparse, csv, io, json, os, sqlite3, sys, threading, time, webbrowser
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -80,7 +80,10 @@ class App:
             self.engine.log.clear()
         else:
             from sensors import Laptop
-            folder = a.data or os.path.join(os.path.expanduser("~"), ".laptop-twin")
+            home = os.path.expanduser("~")
+            folder, old = a.data or os.path.join(home, ".twinge"), os.path.join(home, ".laptop-twin")
+            if not a.data and os.path.isdir(old) and not os.path.exists(folder):
+                os.rename(old, folder)          # keep what an earlier version already learned
             os.makedirs(folder, exist_ok=True)
             self.src, self.engine, self.store = Laptop(a.interval), Engine(folder), Store(folder)
             self.raw, self.diag_lock = {}, threading.Lock()
@@ -144,7 +147,7 @@ def handler(app, port):
                     h = list(app.hist)
                 return self.send(200, json.dumps(clean(h[::max(1, len(h) // 900)])))
             if p == "/api/export.csv" and app.store:
-                return self.send(200, app.store.csv(), "text/csv", [("Content-Disposition", "attachment; filename=laptop-twin.csv")])
+                return self.send(200, app.store.csv(), "text/csv", [("Content-Disposition", "attachment; filename=twinge.csv")])
             name = "index.html" if p == "/" else p[1:]
             if name in os.listdir(WEB):
                 with open(os.path.join(WEB, name), "rb") as f:
@@ -181,7 +184,7 @@ def main():
     ap.add_argument("--demo", action="store_true", help="simulated laptop with faults you can switch on")
     ap.add_argument("--port", type=int, default=8787)
     ap.add_argument("--interval", type=float, default=1.0, help="seconds between readings (default 1)")
-    ap.add_argument("--data", help="folder for the baseline and history (default ~/.laptop-twin)")
+    ap.add_argument("--data", help="folder for the baseline and history (default ~/.twinge)")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--check", action="store_true", help="print which sensors this laptop offers, then stop")
     a = ap.parse_args()
@@ -203,11 +206,11 @@ def main():
     try:
         srv = ThreadingHTTPServer(("127.0.0.1", a.port), handler(app, a.port))
     except OSError:
-        sys.exit(f"Port {a.port} is in use. Is Laptop Twin already running? Otherwise try --port {a.port + 1}")
+        sys.exit(f"Port {a.port} is in use. Is Twinge already running? Otherwise try --port {a.port + 1}")
     srv.daemon_threads = True
     threading.Thread(target=app.loop, daemon=True).start()
     url = f"http://localhost:{a.port}"
-    print(f"Laptop Twin is running at {url}  (Ctrl+C to stop)")
+    print(f"Twinge is running at {url}  (Ctrl+C to stop)")
     if not a.no_browser:
         threading.Timer(1.5, webbrowser.open, [url]).start()
     try:

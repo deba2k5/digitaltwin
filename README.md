@@ -121,7 +121,7 @@ python -m http.server -d web
 ## Privacy
 
 - The website runs its tests in your browser and sends the results nowhere.
-- The agent answers only to your own computer. History (30 days) and the learned baseline stay in `.laptop-twin` in your home folder.
+- The agent answers only to your own computer. History (30 days) and the learned baseline stay in `.twinge` in your home folder.
 - No serial numbers are read.
 
 ## Project layout
@@ -130,7 +130,7 @@ python -m http.server -d web
 |---|---|
 | `engine.py` | Thermal twin and fault rules |
 | `sensors.py`, `inventory.py` | Live readings, configuration and hardware logs |
-| `twin.py` | Local server and command line |
+| `twinge.py` | Local server and command line |
 | `simulate.py`, `selftest.py` | Simulated laptop and detection tests |
 | `web/` | Dashboard, 3D models (`scene.js`), fault scan (`scan.js`), screen and touch checks (`checks.js`) |
 | `tools/` | Rebuilds the recorded demo data |

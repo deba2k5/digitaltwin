@@ -116,7 +116,7 @@ export async function scan({ id, live, state, progress, cancelled }) {
       for (const f of st.faults) add('Twin', f.title, f.level === 'note' ? 'note' : 'bad', f.why, f.fix);
       await Promise.race([L, wait(70000)]); if (logs?.length) for (const x of logs) add('Hardware logs', x.name, x.status, x.text, x.fix); else add('Hardware logs', 'Hardware logs', 'unknown', 'The agent did not return them.');
       if (st.s.disk.health) add('Storage', 'Drive health', st.s.disk.health === 'Healthy' ? 'ok' : 'bad', st.s.disk.health, st.s.disk.health === 'Healthy' ? '' : 'Back up your files now.');
-    } else if (small) add('Hidden', 'Temperature, battery wear, storage health', 'unknown', 'Browsers do not share these. Check battery health in the device settings.'); else add('Needs the agent', 'Temperature, fans, drive, battery wear, error logs', 'unknown', 'A web page cannot read these. The Laptop Twin agent can.');
+    } else if (small) add('Hidden', 'Temperature, battery wear, storage health', 'unknown', 'Browsers do not share these. Check battery health in the device settings.'); else add('Needs the program', 'Temperature, fans, drive, battery wear, error logs', 'unknown', 'A web page cannot read these. The Twinge program can.');
     progress(1, 'Done'); return R;
   } finally { clearInterval(timer); lock?.release().catch(() => { }); }
 }
